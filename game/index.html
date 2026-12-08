@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>点球大战 Penalty Shootout</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    background: #0b1220;
+    color: #f1f5f9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 10px;
+  }
+  .wrap { width: 100%; max-width: 960px; }
+
+  /* ---------- 记分牌 ---------- */
+  .scoreboard {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: #111827; border: 1px solid #1f2937; border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .team { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+  .team .chip { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+  .team.red .chip { background: #e63946; }
+  .team.blue .chip { background: #2563eb; }
+  .score { font-size: 30px; font-weight: 900; letter-spacing: 2px; }
+  .score b { color: #facc15; }
+  .meta { text-align: center; font-size: 13px; color: #94a3b8; line-height: 1.5; }
+  .meta .clock { font-size: 18px; color: #f1f5f9; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .meta .round { color: #fde047; font-weight: 700; }
+
+  /* ---------- 限时条 ---------- */
+  .timer { display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+    background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 8px 12px; }
+  .timer .label { font-size: 14px; white-space: nowrap; }
+  .timer .num { font-size: 20px; font-weight: 900; color: #facc15; width: 30px; text-align: center; }
+  .timer .bar-wrap { flex: 1; height: 10px; background: #1f2937; border-radius: 6px; overflow: hidden; }
+  .timer .bar { height: 100%; width: 100%; background: #22c55e; transition: width .1s linear; }
+  #kicker-label { font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+  /* ---------- 画布 ---------- */
+  .stage { position: relative; border-radius: 12px; overflow: hidden;
+    border: 1px solid #1f2937; background: #31984b; }
+  canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+
+  /* ---------- 结算横幅 ---------- */
+  .banner {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+    background: rgba(17, 24, 39, .92); border-radius: 10px; padding: 8px 18px;
+    text-align: center; min-width: 260px; pointer-events: none;
+    border: 2px solid #475569;
+  }
+  .banner.goal { border-color: #22c55e; }
+  .banner.saved { border-color: #f59e0b; }
+  .banner.miss { border-color: #ef4444; }
+  #banner-label { font-size: 24px; font-weight: 900; }
+  .banner.goal #banner-label { color: #4ade80; }
+  .banner.saved #banner-label { color: #fbbf24; }
+  .banner.miss #banner-label { color: #f87171; }
+  #banner-sub { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
+  .hidden { display: none !important; }
+
+  /* ---------- 覆盖画面：开始 / 结束 ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 5;
+    background: rgba(11, 18, 32, .88);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px;
+  }
+  .overlay h1 { font-size: 44px; font-weight: 900; letter-spacing: 2px; }
+  .overlay h1 span { color: #4ade80; }
+  .overlay .en { font-size: 16px; letter-spacing: 6px; color: #facc15; margin: 6px 0 14px; font-weight: 700; }
+  .overlay .rules { font-size: 15px; line-height: 2; color: #e2e8f0; margin-bottom: 18px; }
+  .overlay .rules b { color: #fde047; }
+  .big-btn {
+    font-size: 20px; font-weight: 900; color: #fff; cursor: pointer;
+    background: linear-gradient(180deg, #22c55e, #16a34a);
+    border: none; border-radius: 999px; padding: 14px 44px;
+    box-shadow: 0 6px 0 #14532d, 0 10px 20px rgba(0,0,0,.4);
+  }
+  .big-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #14532d; }
+  #end-title { font-size: 36px; }
+  #end-score { font-size: 56px; font-weight: 900; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  #end-summary { font-size: 15px; line-height: 1.9; color: #e2e8f0; margin-bottom: 18px; }
+  #end-summary .dim { color: #94a3b8; }
+
+  /* ---------- 底部控制 ---------- */
+  .controls { display: flex; gap: 10px; margin-top: 10px; }
+  .controls button {
+    font-size: 16px; font-weight: 700; cursor: pointer; color: #f1f5f9;
+    background: #1f2937; border: 1px solid #374151; border-radius: 10px; padding: 12px 16px;
+  }
+  .controls button:disabled { opacity: .45; cursor: default; }
+  #shoot-btn {
+    flex: 1; font-size: 20px; padding: 14px;
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+    border: none; box-shadow: 0 4px 0 #7f1d1d;
+  }
+  #shoot-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #7f1d1d; }
+  .history { margin-top: 10px; font-size: 14px; color: #94a3b8; text-align: center; line-height: 1.8; }
+  .history .dot { font-size: 18px; margin: 0 2px; }
+  .history .dim { color: #64748b; }
+  .hint { margin-top: 6px; font-size: 12px; color: #64748b; text-align: center; line-height: 1.7; }
+
+  @media (max-width: 560px) {
+    .overlay h1 { font-size: 32px; }
+    .overlay .rules { font-size: 13px; line-height: 1.9; }
+    .score { font-size: 24px; }
+    .team { font-size: 15px; }
+    #end-title { font-size: 28px; }
+    #end-score { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 记分牌 -->
+  <div class="scoreboard">
+    <div class="team red"><span class="chip"></span>红队 <span class="score" id="score-red">0</span></div>
+    <div class="meta">
+      <div class="round" id="round-label">第 1 / 5 轮</div>
+      <div>⏱ <span class="clock" id="clock-label">00:00</span></div>
+    </div>
+    <div class="team blue"><span class="score" id="score-blue">0</span><span class="chip"></span> 蓝队</div>
+  </div>
+
+  <!-- 限时 + 主罚 -->
+  <div class="timer">
+    <span class="label">⏳ 限时</span>
+    <span class="num" id="timer-num">10</span><span class="label">秒</span>
+    <div class="bar-wrap"><div class="bar" id="timer-bar"></div></div>
+    <span id="kicker-label">主罚：红队</span>
+  </div>
+
+  <!-- 球场 -->
+  <div class="stage">
+    <canvas id="game" width="960" height="600"></canvas>
+
+    <div id="banner" class="banner hidden">
+      <div id="banner-label"></div>
+      <div id="banner-sub"></div>
+    </div>
+
+    <!-- 开始画面 -->
+    <div id="start-screen" class="overlay">
+      <h1>⚽ 点球<span>大战</span></h1>
+      <div class="en">PENALTY SHOOTOUT</div>
+      <div class="rules">
+        🔴 红队 vs 🔵 蓝队，各罚 <b>5 轮</b>，轮流主罚<br>
+        平局进入<b>突然死亡</b>，一轮定胜负<br>
+        🖱️ 移动鼠标 / 👆 拖动手指移动准星，点击 / 松手射门<br>
+        ⌨️ 方向键移动准星，空格 / 回车射门<br>
+        ⏳ 每罚限时 <b>10 秒</b>，超时算失手<br>
+        🎯 瞄准死角！守门员会鱼跃扑救
+      </div>
+      <button id="start-btn" class="big-btn">▶ 开始比赛</button>
+    </div>
+
+    <!-- 结束画面 -->
+    <div id="end-screen" class="overlay hidden">
+      <h1 id="end-title">🏆 红队获胜！</h1>
+      <div id="end-score">0 - 0</div>
+      <div id="end-summary"></div>
+      <button id="again-btn" class="big-btn">↻ 再来一局</button>
+    </div>
+  </div>
+
+  <!-- 控制 -->
+  <div class="controls">
+    <button id="shoot-btn">⚽ 射门 SHOOT</button>
+    <button id="mute-btn">🔊 音效开</button>
+  </div>
+
+  <div class="history">罚球记录：<span id="history"><span class="dim">尚未罚球</span></span></div>
+  <div class="hint">鼠标移动瞄准 · 点击射门 ｜ 方向键 + 空格 ｜ 手机拖动瞄准、松手射门或点“射门”按钮<br>离线可玩 · 无外部资源 · WebAudio 合成音效</div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/world.js"></script>
+<script src="src/input.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/render.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
